@@ -232,3 +232,10 @@ details summary{cursor:pointer}
 :root[data-theme="dark"] .tl-item.now .tl-m{color:#0E2F63}
 :root[data-theme="dark"] .hero-logo{filter:drop-shadow(0 4px 14px rgba(59,142,240,.35))}
 body{transition:background .2s,color .2s}
+
+.acc-btn{position:relative;display:inline-flex;align-items:center;justify-content:center;width:38px;height:38px;padding:0!important}
+.acc-btn img{width:30px;height:30px;border-radius:50%}
+.acc-btn i{position:absolute;bottom:3px;right:3px;width:10px;height:10px;border-radius:50%;border:2px solid var(--card);background:var(--muted)}
+.acc-btn i[data-st="ok"]{background:var(--good)} .acc-btn i[data-st="busy"]{background:var(--yellow)} .acc-btn i[data-st="err"]{background:var(--bad)}
+.acc{display:flex;gap:12px;align-items:center;font-size:1.6rem}
+.acc img{width:48px;height:48px;border-radius:50%}

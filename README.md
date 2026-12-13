@@ -64,3 +64,46 @@ O conteúdo está em `js/data.js` (níveis 1–5) e `js/data2.js` (níveis 6–7
 ## Dificuldade progressiva
 
 Os testes das lições mudam com o nível. Nos níveis 1–2 há mais escolha múltipla e frases para ordenar. A partir do nível 3 aparecem mais ditados e frases para traduzir. Nos níveis 5–7 quase tudo é escrito. Os exames de nível dão prioridade às perguntas de escrita.
+
+## Login e sincronização (opcional, grátis)
+
+Com o login, o progresso fica guardado na tua conta Google e passa a ser o mesmo no PC e no telemóvel. Usa o **Firebase** da Google no plano gratuito (Spark). Esse plano **não pede cartão de crédito**. Se algum dia os limites gratuitos fossem ultrapassados, o serviço parava até ao dia seguinte, sem cobrar nada. Para uma pessoa, os limites nunca chegam a ser um problema.
+
+### 1. Criar o projeto
+1. Vai a https://console.firebase.google.com e entra com a tua conta Google.
+2. Carrega em **Criar projeto** (ou *Create a project*), dá-lhe um nome (por exemplo `govory`) e continua. Podes **desativar o Google Analytics**, que não é preciso.
+
+### 2. Ativar o login com Google
+1. No menu da esquerda: **Build → Authentication → Get started**.
+2. No separador **Sign-in method**, escolhe **Google**, ativa-o, escolhe o teu email de suporte e carrega em **Save**.
+3. Ainda em Authentication, vai a **Settings → Authorized domains → Add domain** e escreve `issjona.github.io`.
+
+### 3. Criar a base de dados
+1. **Build → Firestore Database → Create database**.
+2. Se te perguntar a edição, escolhe **Standard**. Na localização escolhe uma europeia, por exemplo `europe-southwest1` (Madrid). Escolhe **Production mode** e carrega em **Create**.
+3. Abre o separador **Rules**, apaga o que lá está, cola o conteúdo do ficheiro `firestore.rules` deste repositório e carrega em **Publish**. Estas regras garantem que só tu consegues ler e alterar o teu progresso.
+
+### 4. Ligar a app ao Firebase
+1. Clica na roda dentada ⚙️ → **Project settings**. Em **Your apps**, carrega no ícone **`</>`** (Web).
+2. Dá um nome à app (por exemplo `govory-web`). **Não** marques o Firebase Hosting. Carrega em **Register app**.
+3. Aparece um bloco `const firebaseConfig = { ... }`. Copia o que está entre `{` e `}`.
+4. No GitHub, abre `js/firebase-config.js`, carrega no lápis ✏️ e troca `window.FIREBASE_CONFIG = null;` por:
+   ```js
+   window.FIREBASE_CONFIG = {
+     apiKey: "...",
+     authDomain: "...",
+     projectId: "...",
+     storageBucket: "...",
+     messagingSenderId: "...",
+     appId: "..."
+   };
+   ```
+   Depois carrega em **Commit changes**.
+
+Ao fim de 1 a 2 minutos aparece um botão 👤 no topo da app. Toca nele e escolhe **Entrar com Google**.
+
+**Notas:**
+- A `apiKey` do Firebase não é secreta. Fica no site à vista e isso é normal, porque quem protege os dados são as regras do passo 3.
+- Quando entras pela primeira vez, o progresso desse aparelho é enviado para a tua conta. Nos outros aparelhos, o progresso local é **juntado** com o da conta, por isso nada se perde.
+- A bolinha no ícone 👤 mostra o estado da sincronização: verde quer dizer sincronizado, amarelo a sincronizar e vermelho um erro.
+- No iPhone, se o login não abrir na app instalada no ecrã principal, entra uma vez pelo Safari e depois tenta outra vez na app.

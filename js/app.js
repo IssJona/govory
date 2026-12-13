@@ -20,7 +20,7 @@ const daysBetween = (a, b) => Math.round((new Date(b + "T12:00:00") - new Date(a
 const def = () => ({ srs:{}, units:{}, themes:{}, alpha:{}, xp:0, streak:{last:null, count:0}, start:today(), translit:true, gender:"m", history:{}, exams:{}, reads:{}, theme:"auto" });
 let S;
 try { S = Object.assign(def(), JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { S = def(); }
-const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
+const save = (noSync) => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} if (!noSync && window.__schedulePush) window.__schedulePush(); };
 
 function gainXP(n) {
   S.xp += n;
@@ -72,6 +72,7 @@ function grade(uk, q) { // q: 0 errei, 1 difícil, 2 sabia
   const c = S.srs[uk] || (S.srs[uk] = { b:0, due:today() });
   if (q === 0) c.b = 0; else if (q === 2) c.b = Math.min(c.b + 1, INTERVALS.length - 1);
   c.due = addDays(today(), q === 0 ? 0 : Math.max(1, INTERVALS[c.b]));
+  c.t = Date.now();
   save();
 }
 const dueCards = () => Object.keys(S.srs).filter(k => PT[k] && S.srs[k].due <= today());
@@ -780,17 +781,141 @@ function pageProgress() {
     <p class="small">${SR ? "✅ Reconhecimento de voz disponível." : "ℹ️ Reconhecimento de voz não disponível neste navegador (usa Chrome ou Edge). Podes sempre gravar-te e comparar."}</p>
     <button class="btn small" data-say="Привіт! Як справи? Я вивчаю українську мову.">🔊 Testar voz</button>
   </div>
+  <h2 class="sec">Conta</h2>
+  <a class="card unit" href="#/conta"><span class="ui">☁️</span><div><b>Login e sincronização</b><small>${SYNC.user ? esc(SYNC.user.email || "Sessão iniciada") : "Guarda o progresso na nuvem e usa em vários aparelhos"}</small></div><span class="uc">›</span></a>
   <h2 class="sec">Cópia de segurança</h2>
   <div class="card"><p class="small muted">O progresso fica guardado neste navegador. Para passar para outro dispositivo, exporta e importa.</p>
     <div class="row wrap"><button class="btn small" id="ex">⬇️ Exportar</button><label class="btn small">⬆️ Importar<input type="file" id="im" accept=".json" hidden></label><button class="btn small bad" id="rst">Apagar tudo</button></div></div>`;
   app.querySelectorAll("[data-theme-set]").forEach(b => b.onclick = () => { setTheme(b.dataset.themeSet); pageProgress(); });
   document.getElementById("tlc").onchange = e => { S.translit = e.target.checked; save(); };
   document.getElementById("ex").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], {type:"application/json"})); a.download = `govory-progresso-${today()}.json`; a.click(); };
-  document.getElementById("im").onchange = e => { const f = e.target.files[0]; if (!f) return; f.text().then(t => { try { S = Object.assign(def(), JSON.parse(t)); save(); toast("Progresso importado ✓"); pageProgress(); } catch (x) { toast("Ficheiro inválido."); } }); };
-  document.getElementById("rst").onclick = () => { if (confirm("Apagar todo o progresso? Não dá para desfazer.")) { S = def(); save(); pageProgress(); } };
+  document.getElementById("im").onchange = e => { const f = e.target.files[0]; if (!f) return; f.text().then(t => { try { S = Object.assign(def(), JSON.parse(t)); save(true); pushNow(true); toast("Progresso importado ✓"); pageProgress(); } catch (x) { toast("Ficheiro inválido."); } }); };
+  document.getElementById("rst").onclick = () => { if (confirm(SYNC.user ? "Apagar todo o progresso, neste aparelho E na tua conta? Não dá para desfazer." : "Apagar todo o progresso? Não dá para desfazer.")) { S = def(); save(true); pushNow(true); pageProgress(); } };
 }
 
 function route404() { app.innerHTML = `<div class="card center"><p>Página não encontrada.</p><a class="btn" href="#/">Início</a></div>`; }
+
+
+// =============================================================
+//  SINCRONIZAÇÃO (Firebase: login Google + Firestore)
+// =============================================================
+const SYNC = { user:null, db:null, ready:false, state:"off", last:null, timer:null, busy:false };
+function mergeStates(a, b) {
+  // a = local, b = remoto. Junta o melhor dos dois sem perder progresso.
+  const m = Object.assign(def(), b, a);
+  const max = (x, y) => Math.max(x || 0, y || 0);
+  m.xp = max(a.xp, b.xp);
+  m.start = [a.start, b.start].filter(Boolean).sort()[0] || today();
+  m.srs = Object.assign({}, b.srs || {});
+  for (const [k, c] of Object.entries(a.srs || {})) {
+    const r = m.srs[k];
+    if (!r || (c.t || 0) > (r.t || 0) || (!c.t && !r.t && c.b > r.b)) m.srs[k] = c;
+  }
+  for (const f of ["units", "exams", "reads"]) {
+    m[f] = Object.assign({}, b[f] || {});
+    for (const [k, v] of Object.entries(a[f] || {})) m[f][k] = max(v, m[f][k]);
+  }
+  for (const f of ["alpha", "themes"]) m[f] = Object.assign({}, b[f] || {}, a[f] || {});
+  m.history = Object.assign({}, b.history || {});
+  for (const [k, v] of Object.entries(a.history || {})) m.history[k] = max(v, m.history[k]);
+  const sa = a.streak || {}, sb = b.streak || {};
+  m.streak = (sa.last || "") > (sb.last || "") ? sa : (sb.last || "") > (sa.last || "") ? sb : { last:sa.last, count:max(sa.count, sb.count) };
+  // preferências deste aparelho ficam como estão
+  m.theme = a.theme; m.translit = a.translit;
+  return m;
+}
+function setSyncState(st) { SYNC.state = st; const el = document.getElementById("syncDot"); if (el) { el.dataset.st = st; el.title = { off:"Sem sessão", ok:"Sincronizado", busy:"A sincronizar…", err:"Erro de sincronização" }[st] || ""; } if (location.hash.startsWith("#/conta")) pageAccount(); }
+async function pullMerge(rerender) {
+  if (!SYNC.user || SYNC.busy) return;
+  SYNC.busy = true; setSyncState("busy");
+  try {
+    const ref = SYNC.db.collection("users").doc(SYNC.user.uid);
+    const snap = await ref.get();
+    if (snap.exists && snap.data().data) S = mergeStates(S, JSON.parse(snap.data().data));
+    save(true);
+    await ref.set({ data:JSON.stringify(S), updated:firebase.firestore.FieldValue.serverTimestamp(), email:SYNC.user.email || "" });
+    SYNC.last = new Date(); setSyncState("ok");
+    applyTheme();
+    if (rerender && !app.querySelector(".quiz")) router();
+  } catch (e) { console.warn(e); setSyncState("err"); }
+  SYNC.busy = false;
+}
+async function pushNow(force) {
+  if (!SYNC.user) return;
+  clearTimeout(SYNC.timer);
+  try {
+    setSyncState("busy");
+    await SYNC.db.collection("users").doc(SYNC.user.uid).set({ data:JSON.stringify(S), updated:firebase.firestore.FieldValue.serverTimestamp(), email:SYNC.user.email || "" });
+    SYNC.last = new Date(); setSyncState("ok");
+  } catch (e) { console.warn(e); setSyncState("err"); }
+}
+window.__schedulePush = () => { if (!SYNC.user) return; clearTimeout(SYNC.timer); SYNC.timer = setTimeout(pushNow, 2500); };
+function loadScript(src) { return new Promise((ok, ko) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = ko; document.head.appendChild(s); }); }
+async function initSync() {
+  if (!window.FIREBASE_CONFIG) return;
+  try {
+    const v = "10.12.2", base = `https://www.gstatic.com/firebasejs/${v}/`;
+    await loadScript(base + "firebase-app-compat.js");
+    await Promise.all([loadScript(base + "firebase-auth-compat.js"), loadScript(base + "firebase-firestore-compat.js")]);
+    firebase.initializeApp(window.FIREBASE_CONFIG);
+    SYNC.db = firebase.firestore(); SYNC.ready = true;
+    firebase.auth().getRedirectResult().catch(e => toast(authError(e)));
+    firebase.auth().onAuthStateChanged(u => {
+      SYNC.user = u; setSyncState(u ? "busy" : "off");
+      renderAccountBtn();
+      if (u) pullMerge(true);
+    });
+    document.addEventListener("visibilitychange", () => {
+      if (!SYNC.user) return;
+      if (document.visibilityState === "hidden") pushNow(); else pullMerge(true);
+    });
+  } catch (e) { console.warn("Firebase não carregou", e); }
+  renderAccountBtn();
+}
+function authError(e) {
+  const c = e && e.code || "";
+  if (c.includes("unauthorized-domain")) return "Este domínio não está autorizado no Firebase (Authentication → Settings → Authorized domains).";
+  if (c.includes("popup-closed")) return "Janela de login fechada.";
+  if (c.includes("network")) return "Sem ligação à internet.";
+  return "Não foi possível entrar: " + (e.message || c);
+}
+async function login() {
+  const p = new firebase.auth.GoogleAuthProvider();
+  try { await firebase.auth().signInWithPopup(p); toast("Sessão iniciada ✓"); }
+  catch (e) {
+    if (/popup-blocked|operation-not-supported|web-storage-unsupported/.test(e.code || "")) return firebase.auth().signInWithRedirect(p);
+    toast(authError(e));
+  }
+}
+async function logout() { await pushNow(); await firebase.auth().signOut(); toast("Sessão terminada. O progresso fica neste aparelho."); }
+function renderAccountBtn() {
+  const b = document.getElementById("accBtn"); if (!b) return;
+  if (!window.FIREBASE_CONFIG) { b.classList.add("hidden"); return; }
+  b.classList.remove("hidden");
+  b.innerHTML = SYNC.user && SYNC.user.photoURL ? `<img src="${esc(SYNC.user.photoURL)}" alt="" referrerpolicy="no-referrer"><i id="syncDot" data-st="${SYNC.state}"></i>` : `👤<i id="syncDot" data-st="${SYNC.state}"></i>`;
+}
+function pageAccount() {
+  let body;
+  if (!window.FIREBASE_CONFIG) {
+    body = `<div class="card"><p>A sincronização ainda não está configurada. Segue as instruções do README («Login e sincronização») para ligar o Firebase — é grátis e demora uns 10 minutos.</p><p class="muted small">Até lá, o progresso fica guardado neste aparelho e podes usar Exportar/Importar em 📈 Progresso.</p></div>`;
+  } else if (!SYNC.ready) {
+    body = `<div class="card"><p>A carregar… Se esta mensagem não desaparecer, verifica a ligação à internet.</p></div>`;
+  } else if (!SYNC.user) {
+    body = `<div class="card center"><div class="big-emoji">☁️</div><p>Entra com a tua conta Google para guardar o progresso na nuvem e continuar no PC, no telemóvel ou em qualquer aparelho.</p>
+      <button class="btn primary" id="lg">Entrar com Google</button>
+      <p class="muted small">Ao entrar pela primeira vez, o progresso deste aparelho é enviado para a tua conta. Nos outros aparelhos é juntado automaticamente — não se perde nada.</p></div>`;
+  } else {
+    const u = SYNC.user;
+    body = `<div class="card"><div class="acc">${u.photoURL ? `<img src="${esc(u.photoURL)}" alt="" referrerpolicy="no-referrer">` : "👤"}<div><b>${esc(u.displayName || "")}</b><div class="muted small">${esc(u.email || "")}</div></div></div>
+      <p>${{ ok:"✅ Sincronizado", busy:"🔄 A sincronizar…", err:"⚠️ Erro na última sincronização", off:"" }[SYNC.state]}${SYNC.last ? ` <span class="muted small">· ${SYNC.last.toLocaleTimeString("pt-PT", { hour:"2-digit", minute:"2-digit" })}</span>` : ""}</p>
+      <p class="muted small">O progresso é guardado automaticamente sempre que praticas, e atualizado quando abres a app noutro aparelho.</p>
+      <div class="row wrap"><button class="btn" id="sn">🔄 Sincronizar agora</button><button class="btn ghost" id="lo">Sair</button></div></div>`;
+  }
+  app.innerHTML = `<h1>☁️ Conta e sincronização</h1>${body}`;
+  document.getElementById("lg")?.addEventListener("click", login);
+  document.getElementById("sn")?.addEventListener("click", () => pullMerge(false));
+  document.getElementById("lo")?.addEventListener("click", logout);
+}
 
 // =============================================================
 //  ROUTER
@@ -815,9 +940,11 @@ function router() {
     case "frases": return pageSentences();
     case "plano": return pagePlan();
     case "progresso": return pageProgress();
+    case "conta": return pageAccount();
     default: return route404();
   }
 }
 window.addEventListener("hashchange", router);
 router();
+initSync();
 })();
