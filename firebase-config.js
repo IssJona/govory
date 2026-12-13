@@ -1,8 +1,3 @@
-// =============================================================
-//  Sincronização (login Google + Firebase)
-//  Esta configuração não é secreta: os dados estão protegidos
-//  pelas regras do Firestore (ficheiro firestore.rules).
-// =============================================================
 window.FIREBASE_CONFIG = {
   apiKey: "AIzaSyA1J2hCNGPPsPZCIoNpu3W7hADQ5Hf5OKA",
   authDomain: "govory.firebaseapp.com",
