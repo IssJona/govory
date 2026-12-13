@@ -1,0 +1,13 @@
+{
+  "name": "Говори! · Aprender ucraniano",
+  "short_name": "Говори!",
+  "start_url": "./",
+  "display": "standalone",
+  "background_color": "#F4F7FC",
+  "theme_color": "#0057B7",
+  "icons": [
+    { "src": "img/logo-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "img/logo-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "img/logo.svg", "sizes": "any", "type": "image/svg+xml" }
+  ]
+}
