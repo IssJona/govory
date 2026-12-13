@@ -17,7 +17,7 @@ const addDays = (s, n) => { const d = new Date(s + "T12:00:00"); d.setDate(d.get
 const daysBetween = (a, b) => Math.round((new Date(b + "T12:00:00") - new Date(a + "T12:00:00")) / 864e5);
 
 // ---------- estado ----------
-const def = () => ({ srs:{}, units:{}, themes:{}, alpha:{}, xp:0, streak:{last:null, count:0}, start:today(), translit:true, gender:"m", history:{}, exams:{}, reads:{} });
+const def = () => ({ srs:{}, units:{}, themes:{}, alpha:{}, xp:0, streak:{last:null, count:0}, start:today(), translit:true, gender:"m", history:{}, exams:{}, reads:{}, theme:"auto" });
 let S;
 try { S = Object.assign(def(), JSON.parse(localStorage.getItem(KEY)) || {}); } catch (e) { S = def(); }
 const save = () => { try { localStorage.setItem(KEY, JSON.stringify(S)); } catch (e) {} };
@@ -33,6 +33,26 @@ function gainXP(n) {
   save();
 }
 const streakNow = () => (S.streak.last && daysBetween(S.streak.last, today()) <= 1) ? S.streak.count : 0;
+
+// ---------- tema claro / escuro ----------
+const darkMQ = matchMedia("(prefers-color-scheme: dark)");
+const THEME_ICON = { auto:"🌓", light:"☀️", dark:"🌙" };
+const THEME_NAME = { auto:"Automático", light:"Claro", dark:"Escuro" };
+function applyTheme() {
+  const t = S.theme || "auto";
+  const dark = t === "dark" || (t === "auto" && darkMQ.matches);
+  document.documentElement.dataset.theme = dark ? "dark" : "light";
+  const b = document.getElementById("themeBtn");
+  if (b) { b.textContent = THEME_ICON[t]; b.title = "Tema: " + THEME_NAME[t]; }
+}
+function setTheme(t) { S.theme = t; save(); applyTheme(); }
+darkMQ.addEventListener?.("change", applyTheme);
+document.getElementById("themeBtn")?.addEventListener("click", () => {
+  const order = ["auto", "light", "dark"];
+  const t = order[(order.indexOf(S.theme || "auto") + 1) % 3];
+  setTheme(t); toast("Tema: " + THEME_NAME[t]);
+});
+applyTheme();
 
 // ---------- vocabulário global ----------
 const ALL = [];
@@ -447,9 +467,10 @@ function pageWrite(start) {
   function guide() {
     const a = ALPHABET[idx];
     ctx.clearRect(0, 0, cv.width, cv.height);
-    ctx.strokeStyle = "#dbe5f3"; ctx.lineWidth = 2;
+    const dk = document.documentElement.dataset.theme === "dark";
+    ctx.strokeStyle = dk ? "#2A3654" : "#dbe5f3"; ctx.lineWidth = 2;
     [90, 180, 270].forEach(y => { ctx.beginPath(); ctx.moveTo(20, y); ctx.lineTo(580, y); ctx.stroke(); });
-    ctx.fillStyle = "rgba(0,87,183,0.13)";
+    ctx.fillStyle = dk ? "rgba(142,192,255,0.16)" : "rgba(0,87,183,0.13)";
     ctx.textAlign = "center"; ctx.textBaseline = "alphabetic";
     ctx.font = style === "cursive" ? "200px 'Marck Script', cursive" : "200px 'Nunito', sans-serif";
     ctx.fillText(a.u + a.l, 300, 270);
@@ -463,7 +484,7 @@ function pageWrite(start) {
   }
   const pos = e => { const r = cv.getBoundingClientRect(); const p = e.touches ? e.touches[0] : e; return [(p.clientX - r.left) * cv.width / r.width, (p.clientY - r.top) * cv.height / r.height]; };
   const down = e => { drawing = true; last = pos(e); e.preventDefault(); };
-  const move = e => { if (!drawing) return; const p = pos(e); ctx.strokeStyle = "#0057B7"; ctx.lineWidth = 9; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.beginPath(); ctx.moveTo(...last); ctx.lineTo(...p); ctx.stroke(); last = p; e.preventDefault(); };
+  const move = e => { if (!drawing) return; const p = pos(e); ctx.strokeStyle = document.documentElement.dataset.theme === "dark" ? "#FFD500" : "#0057B7"; ctx.lineWidth = 9; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.beginPath(); ctx.moveTo(...last); ctx.lineTo(...p); ctx.stroke(); last = p; e.preventDefault(); };
   const up = () => drawing = false;
   cv.addEventListener("mousedown", down); cv.addEventListener("mousemove", move); window.addEventListener("mouseup", up);
   cv.addEventListener("touchstart", down, {passive:false}); cv.addEventListener("touchmove", move, {passive:false}); cv.addEventListener("touchend", up);
@@ -752,6 +773,7 @@ function pageProgress() {
   <div class="heat">${days.map(([d, x]) => `<i title="${d}: ${x} XP" class="h${x === 0 ? 0 : x < 20 ? 1 : x < 50 ? 2 : 3}"></i>`).join("")}</div>
   <h2 class="sec">Definições</h2>
   <div class="card">
+    <div class="row wrap"><b>Tema:</b>${["auto","light","dark"].map(t => `<button class="btn small ${S.theme === t ? "primary" : ""}" data-theme-set="${t}">${THEME_ICON[t]} ${THEME_NAME[t]}</button>`).join("")}</div>
     <label class="switch"><input type="checkbox" id="tlc" ${S.translit ? "checked" : ""}> Mostrar transliteração (letras latinas) por baixo do cirílico</label>
     <p class="muted small">Dica: desliga quando já leres o alfabeto com à-vontade (mês 2–3). Obriga-te a ler cirílico!</p>
     <p class="small">${voice}</p>
@@ -761,6 +783,7 @@ function pageProgress() {
   <h2 class="sec">Cópia de segurança</h2>
   <div class="card"><p class="small muted">O progresso fica guardado neste navegador. Para passar para outro dispositivo, exporta e importa.</p>
     <div class="row wrap"><button class="btn small" id="ex">⬇️ Exportar</button><label class="btn small">⬆️ Importar<input type="file" id="im" accept=".json" hidden></label><button class="btn small bad" id="rst">Apagar tudo</button></div></div>`;
+  app.querySelectorAll("[data-theme-set]").forEach(b => b.onclick = () => { setTheme(b.dataset.themeSet); pageProgress(); });
   document.getElementById("tlc").onchange = e => { S.translit = e.target.checked; save(); };
   document.getElementById("ex").onclick = () => { const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([JSON.stringify(S)], {type:"application/json"})); a.download = `govory-progresso-${today()}.json`; a.click(); };
   document.getElementById("im").onchange = e => { const f = e.target.files[0]; if (!f) return; f.text().then(t => { try { S = Object.assign(def(), JSON.parse(t)); save(); toast("Progresso importado ✓"); pageProgress(); } catch (x) { toast("Ficheiro inválido."); } }); };

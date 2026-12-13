@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Говори! · Aprender ucraniano</title>
 <meta name="description" content="Aprende a ler, escrever e falar ucraniano em 12 meses — para quem fala português.">
-<meta name="theme-color" content="#0057B7">
+<meta name="theme-color" content="#0057B7" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0E1525" media="(prefers-color-scheme: dark)">
 <link rel="icon" href="img/logo.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="img/apple-touch-icon.png">
 <link rel="manifest" href="manifest.webmanifest">
@@ -13,11 +14,12 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700;800&family=Marck+Script&display=swap&subset=cyrillic" rel="stylesheet">
 <link rel="stylesheet" href="css/style.css">
+<script>(function(){try{var t=(JSON.parse(localStorage.getItem("govory-v1"))||{}).theme||"auto";var d=t==="dark"||(t==="auto"&&matchMedia("(prefers-color-scheme: dark)").matches);document.documentElement.dataset.theme=d?"dark":"light";}catch(e){}})();</script>
 </head>
 <body>
 <header class="topbar">
   <a href="#/" class="brand"><img src="img/logo.svg" alt="" width="36" height="36"><span>Говори!<small>ucraniano em 12 meses</small></span></a>
-  <nav class="toplinks"><a href="#/plano">🗓️<span> Plano</span></a><a href="#/progresso">📈<span> Progresso</span></a></nav>
+  <nav class="toplinks"><button class="theme-btn" id="themeBtn" title="Tema" aria-label="Mudar tema">🌙</button><a href="#/plano">🗓️<span> Plano</span></a><a href="#/progresso">📈<span> Progresso</span></a></nav>
 </header>
 <main id="app" class="container"></main>
 <nav class="nav">
