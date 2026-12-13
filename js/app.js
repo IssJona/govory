@@ -102,11 +102,20 @@ let ukVoice = null;
 function loadVoices() {
   if (!("speechSynthesis" in window)) return;
   const vs = speechSynthesis.getVoices();
-  ukVoice = vs.find(v => /^uk/i.test(v.lang)) || null;
+  const had = !!ukVoice;
+  ukVoice = vs.find(v => /^uk([-_]|$)/i.test(v.lang)) || vs.find(v => /ukrain|україн/i.test(v.name)) || null;
+  // se a página de progresso estiver aberta, atualiza o aviso da voz
+  if (!had && ukVoice && location.hash.startsWith("#/progresso")) router();
 }
-if ("speechSynthesis" in window) { loadVoices(); speechSynthesis.onvoiceschanged = loadVoices; }
+if ("speechSynthesis" in window) {
+  loadVoices();
+  speechSynthesis.addEventListener ? speechSynthesis.addEventListener("voiceschanged", loadVoices) : (speechSynthesis.onvoiceschanged = loadVoices);
+  // no Android as vozes chegam com atraso: tenta de novo durante uns segundos
+  let tries = 0; const iv = setInterval(() => { loadVoices(); if (ukVoice || ++tries > 10) clearInterval(iv); }, 500);
+}
 function say(text, rate) {
   if (!("speechSynthesis" in window)) return toast("O teu navegador não suporta voz.");
+  if (!ukVoice) loadVoices();
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
   u.lang = "uk-UA"; if (ukVoice) u.voice = ukVoice;
@@ -767,7 +776,7 @@ function pagePlan() {
 function pageProgress() {
   const days = [];
   for (let k = 83; k >= 0; k--) { const d = addDays(today(), -k); days.push([d, S.history[d] || 0]); }
-  const voice = ukVoice ? `✅ Voz ucraniana encontrada (${esc(ukVoice.name)})` : "⚠️ Não encontrei uma voz ucraniana instalada. O som pode sair com sotaque errado. No Android/Chrome e no macOS/iOS costuma existir; no Windows instala o pacote de idioma «Українська» (Definições → Hora e idioma → Voz).";
+  const voice = ukVoice ? `✅ Voz ucraniana encontrada (${esc(ukVoice.name)})` : "⚠️ Ainda não detetei a voz ucraniana. Carrega em «Testar voz»: se ouvires ucraniano, está tudo bem (no Android a deteção às vezes falha). Se não, não encontrei uma voz ucraniana instalada. O som pode sair com sotaque errado. No Android/Chrome e no macOS/iOS costuma existir; no Windows instala o pacote de idioma «Українська» (Definições → Hora e idioma → Voz).";
   app.innerHTML = `<h1>📈 Progresso</h1>
   <div class="stats"><div class="stat"><b>🔥 ${streakNow()}</b><span>dias seguidos</span></div><div class="stat"><b>⭐ ${S.xp}</b><span>XP</span></div><div class="stat"><b>${masteredCount()}</b><span>palavras dominadas</span></div><div class="stat"><b>${UNITS.filter(u => S.units[u.id] >= 80).length}</b><span>lições</span></div></div>
   <h2 class="sec">Últimas 12 semanas</h2>
